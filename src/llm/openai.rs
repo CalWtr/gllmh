@@ -3,7 +3,10 @@ use std::borrow::Cow;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, value::RawValue};
 
-use super::{LlmConfig, LlmError, LlmResponse, ToolSpec, Usage, encode_request, replay_json, required, thinking_block};
+use super::{
+    LlmConfig, LlmError, LlmResponse, ThinkingNative, ToolSpec, Usage, encode_request, replay_json, required,
+    thinking_block,
+};
 use crate::protocol::composer::{BlockType, ContentBlock, Message, Role};
 
 #[derive(Serialize)]
@@ -118,8 +121,23 @@ pub(super) fn build_request(
                 },
             })
             .collect(),
-        reasoning_effort: thinking.then_some("medium"),
+        reasoning_effort: reasoning_effort(config, thinking),
     })
+}
+
+/// `medium` when thinking is on. When it is off and the model's native
+/// thinking is `optional`, say so with `none`: some models (gpt-6-luna)
+/// otherwise reason by default and then refuse function tools. A model that
+/// never or always thinks gets no field, as before. EXTENSION: see
+/// docs/decisions.md.
+fn reasoning_effort(config: &LlmConfig, thinking: bool) -> Option<&'static str> {
+    if thinking {
+        Some("medium")
+    } else if config.thinking.native == ThinkingNative::Optional {
+        Some("none")
+    } else {
+        None
+    }
 }
 
 fn text_only(message: &Message) -> Result<String, LlmError> {

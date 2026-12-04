@@ -161,9 +161,16 @@ fn openai_fixture_round_trips_messages_and_reasoning() {
 
     let disabled = build_request(&config, &messages, &[], false).unwrap();
     let disabled: Value = serde_json::from_str(&disabled).unwrap();
-    assert!(disabled.get("reasoning_effort").is_none());
+    assert_eq!(disabled["reasoning_effort"], "none");
     assert!(disabled.get("tools").is_none());
     assert_eq!(disabled["messages"][3]["reasoning_content"], "Check ☃");
+
+    for native in [ThinkingNative::Never, ThinkingNative::Always] {
+        let mut fixed = config.clone();
+        fixed.thinking.native = native;
+        let sent: Value = serde_json::from_str(&build_request(&fixed, &messages, &[], false).unwrap()).unwrap();
+        assert!(sent.get("reasoning_effort").is_none(), "{native:?}");
+    }
 }
 
 #[test]
