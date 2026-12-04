@@ -21,7 +21,7 @@ rustPlatform.buildRustPackage ({
   cargoLock.lockFile = ../Cargo.lock;
 
   cargoBuildFlags = if services then [
-    "--example" "timer_service" "--example" "draft_dispatcher"
+    "--example" "timer_service" "--example" "draft_dispatcher" "--example" "gate"
   ] else [ "--bin" "gllmh" ];
   # Leave the host-only systemd-analyze verifier out of the sandbox PATH.
   doCheck = tests;
@@ -36,6 +36,7 @@ rustPlatform.buildRustPackage ({
     runHook preInstall
     install -Dm755 target/*/release/examples/timer_service "$out/bin/gllmh-timer"
     install -Dm755 target/*/release/examples/draft_dispatcher "$out/bin/gllmh-draft-dispatcher"
+    install -Dm755 target/*/release/examples/gate "$out/bin/gllmh-gate"
     runHook postInstall
   '';
 
