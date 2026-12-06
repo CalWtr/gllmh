@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 
-use crate::paths::{self, ConfigDirArg, DEFAULT_BIN, RunDirArg};
+use crate::paths::{self, ConfigDirArg, DEFAULT_BIN};
 use crate::profile::{self, LoadedRuntime, Restart};
 
 /// `gllmh build --profile <name>`.
@@ -31,8 +31,6 @@ pub struct BuildArgs {
     pub dev: bool,
     #[command(flatten)]
     pub config: ConfigDirArg,
-    #[command(flatten)]
-    pub run: RunDirArg,
 }
 
 pub async fn build(args: BuildArgs) -> anyhow::Result<()> {
@@ -52,7 +50,8 @@ pub async fn build(args: BuildArgs) -> anyhow::Result<()> {
             &loaded,
             &args.bin,
             args.instance.instance.as_deref(),
-            &args.run.resolve(args.instance.instance.as_deref()),
+            // Always the instance default: the generated valet units carry no --run-dir.
+            &paths::default_run_dir(args.instance.instance.as_deref()),
         );
         if let Some(out) = args.out {
             std::fs::create_dir_all(&out).with_context(|| format!("create unit directory {}", out.display()))?;

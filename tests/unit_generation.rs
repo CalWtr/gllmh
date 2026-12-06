@@ -188,8 +188,9 @@ fn instance_build_namespaces_every_unit_and_reference() {
 }
 
 #[test]
-fn instance_build_honors_run_directory_override() {
-    let output = success(build().args(["--instance", "test", "--run-dir", "/custom/users"]).output().unwrap());
-    assert!(output.contains("ListenStream=/custom/users/agent.sock\n"));
-    assert!(!output.contains("ListenStream=/run/"));
+fn instance_build_ignores_the_run_dir_environment() {
+    // The valet units carry no --run-dir, so the sockets must stay at the default.
+    let output = success(build().args(["--instance", "test"]).env("GLLMH_RUN_DIR", "/custom/users").output().unwrap());
+    assert!(output.contains("ListenStream=/run/gllmh/test/users/agent.sock\n"));
+    assert!(!output.contains("/custom/users"));
 }
