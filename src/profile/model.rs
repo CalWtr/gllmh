@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::paths::{DEFAULT_BROKER_DB, DEFAULT_USER_DATA_STORE};
+use crate::paths::DEFAULT_USER_DATA_STORE;
 use crate::types::Hazardness;
 
 /// A workflow's participants, permissions and broker settings.
@@ -27,8 +27,8 @@ pub struct RuntimeProfile {
     pub interaction_ttl_s: u64,
     #[serde(default = "max_body_bytes")]
     pub max_body_bytes: usize,
-    #[serde(default = "broker_db_path")]
-    pub broker_db_path: PathBuf,
+    #[serde(default)]
+    pub broker_db_path: Option<PathBuf>,
 }
 
 /// Process restart policy for unit generation.
@@ -283,10 +283,6 @@ fn interaction_ttl() -> u64 {
 
 fn max_body_bytes() -> usize {
     1_048_576
-}
-
-fn broker_db_path() -> PathBuf {
-    DEFAULT_BROKER_DB.into()
 }
 
 fn user_data_store() -> PathBuf {
