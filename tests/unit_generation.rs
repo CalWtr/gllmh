@@ -162,3 +162,34 @@ fn systemd_accepts_generated_units_including_double_colons() {
         }
     }
 }
+
+#[test]
+fn instance_build_namespaces_every_unit_and_reference() {
+    let dir = tempfile::tempdir().unwrap();
+    success(build().args(["--instance", "test", "--out"]).arg(dir.path()).output().unwrap());
+    let actual = read_units(dir.path());
+    let expected = read_units(&fixture("units"))
+        .into_iter()
+        .map(|(name, contents)| {
+            let name = name.replacen("gllmh", "gllmh-test", 1);
+            let contents = contents
+                .replace("gllmh.target", "gllmh-test.target")
+                .replace("gllmh-user-", "gllmh-test-user-")
+                .replace("gllmh-broker.service", "gllmh-test-broker.service")
+                .replace("gllmh-valet-", "gllmh-test-valet-")
+                .replace("/run/gllmh/users/", "/run/gllmh/test/users/")
+                .replace("StateDirectory=gllmh\n", "StateDirectory=gllmh/test\n")
+                .replace(" serve --profile", " serve --instance test --profile")
+                .replace(" valet --user", " valet --instance test --user");
+            (name, contents)
+        })
+        .collect::<BTreeMap<_, _>>();
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn instance_build_honors_run_directory_override() {
+    let output = success(build().args(["--instance", "test", "--run-dir", "/custom/users"]).output().unwrap());
+    assert!(output.contains("ListenStream=/custom/users/agent.sock\n"));
+    assert!(!output.contains("ListenStream=/run/"));
+}
