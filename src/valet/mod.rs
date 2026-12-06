@@ -53,6 +53,8 @@ pub use turns::TurnEnd;
 /// `gllmh valet --user <name>`.
 #[derive(Debug, Clone, clap::Args)]
 pub struct ValetArgs {
+    #[command(flatten)]
+    pub instance: crate::paths::InstanceArg,
     /// The user this valet runs for.
     #[arg(long)]
     pub user: String,
@@ -69,6 +71,8 @@ pub struct ValetArgs {
 
 /// State shared by every part of one valet.
 pub struct Valet {
+    /// EXTENSION: namespace used to authenticate service units.
+    pub instance: Option<String>,
     pub user: String,
     pub profile: ResolvedUser,
     pub edges: BTreeMap<Sender, broker::Edges>,
@@ -100,7 +104,10 @@ impl Valet {
 }
 
 pub async fn run(args: ValetArgs) -> anyhow::Result<()> {
-    let socket = paths::user_socket(&args.run.run_dir, &args.user);
+    let instance = args.instance.instance.as_deref();
+    let run_dir =
+        if args.dev && instance.is_some() { args.run.resolve_dev(instance) } else { args.run.resolve(instance) };
+    let socket = paths::user_socket(&run_dir, &args.user);
     let stream =
         UnixStream::connect(&socket).await.with_context(|| format!("connect to broker at {}", socket.display()))?;
     let (peer, incoming) = Peer::spawn_unix(stream);
@@ -123,6 +130,7 @@ pub async fn run(args: ValetArgs) -> anyhow::Result<()> {
 
     let (recovered, _) = watch::channel(false);
     let valet = Arc::new(Valet {
+        instance: args.instance.instance,
         user: args.user.clone(),
         services: services::Services::new(profile.services.keys()),
         profile,

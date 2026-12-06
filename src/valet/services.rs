@@ -68,16 +68,26 @@ pub(super) async fn listen(valet: &Arc<Valet>) -> anyhow::Result<()> {
     Ok(())
 }
 
-pub(super) async fn check_peer(stream: &UnixStream, owner: &str, service: &str) -> anyhow::Result<()> {
+pub(super) async fn check_peer(
+    stream: &UnixStream,
+    instance: Option<&str>,
+    owner: &str,
+    service: &str,
+) -> anyhow::Result<()> {
     let pid = stream.peer_cred().context("read SO_PEERCRED")?.pid().filter(|pid| *pid > 0).context("no peer pid")?;
     let path = format!("/proc/{pid}/cgroup");
     let cgroups = tokio::fs::read_to_string(&path).await.with_context(|| format!("read {path}"))?;
-    let expected = paths::service_unit(owner, service);
+    let expected = paths::service_unit(instance, owner, service);
     let actual = service_unit(&cgroups);
-    if actual != Some(expected.as_str()) {
+    if !matches_service(&cgroups, instance, owner, service) {
         bail!("pid {pid} is in unit {actual:?}, expected {expected}");
     }
     Ok(())
+}
+
+/// EXTENSION: authenticate the innermost unit against this runtime's instance.
+fn matches_service(cgroups: &str, instance: Option<&str>, owner: &str, service: &str) -> bool {
+    service_unit(cgroups) == Some(paths::service_unit(instance, owner, service).as_str())
 }
 
 fn service_unit(cgroups: &str) -> Option<&str> {
@@ -163,6 +173,16 @@ async fn forward_pending(valet: &Valet, service: &str) -> anyhow::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::service_unit;
+
+    #[test]
+    fn authenticates_only_the_expected_instance_service() {
+        let cgroups = "0::/system.slice/gllmh-test-service-agent::timer.service/nested/child.scope\n";
+        assert!(super::matches_service(cgroups, Some("test"), "agent", "timer"));
+        assert!(!super::matches_service(cgroups, None, "agent", "timer"));
+        assert!(!super::matches_service(cgroups, Some("other"), "agent", "timer"));
+        assert!(!super::matches_service(cgroups, Some("test"), "other", "timer"));
+        assert!(!super::matches_service(cgroups, Some("test"), "agent", "other"));
+    }
 
     #[test]
     fn parses_innermost_v2_service_unit() {

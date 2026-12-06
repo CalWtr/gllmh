@@ -167,7 +167,7 @@ pub async fn accept_loop(valet: Arc<Valet>, listener: UnixListener, kind: Client
 async fn serve_client(valet: Arc<Valet>, kind: ClientKind, stream: UnixStream) -> anyhow::Result<()> {
     let (stream, service_stream) = if let ClientKind::Service(name) = &kind {
         if !valet.dev {
-            super::services::check_peer(&stream, &valet.user, name).await?;
+            super::services::check_peer(&stream, valet.instance.as_deref(), &valet.user, name).await?;
         }
         let stream = stream.into_std()?;
         let service_stream = Arc::new(stream.try_clone()?);
