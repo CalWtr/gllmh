@@ -7,10 +7,11 @@
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
-      acceptance = nixpkgs.lib.nixosSystem {
+      host = extra: nixpkgs.lib.nixosSystem {
         inherit system;
         modules = [
-          self.nixosModules.acceptance
+          self.nixosModules.gllmh
+          ./nix/check-instances.nix
           {
             system.stateVersion = "26.05";
             boot.loader.grub.devices = [ "nodev" ];
@@ -19,6 +20,7 @@
               fsType = "ext4";
             };
           }
+          extra
         ];
       };
     in
@@ -29,15 +31,17 @@
       };
 
       nixosModules = {
+        default = self.nixosModules.gllmh;
         gllmh = import ./nix/module.nix;
-        acceptance = {
-          imports = [ self.nixosModules.gllmh ./nix/acceptance.nix ];
-        };
       };
 
       checks.${system} = {
         cargo-test = pkgs.callPackage ./nix/package.nix { kind = "tests"; };
-        module-eval = pkgs.callPackage ./nix/module-check.nix { inherit acceptance; };
+        module-eval = pkgs.callPackage ./nix/module-check.nix {
+          machine = host { };
+          # beta's agent account reused by alpha: must fail the assertions.
+          duplicate = host { services.gllmh.instances.alpha.profiles.user.agent.system_user = nixpkgs.lib.mkForce "beta-agent"; };
+        };
       };
 
       devShells.${system}.default = pkgs.mkShell {

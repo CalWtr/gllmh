@@ -381,7 +381,7 @@ fn loads_section_seven_defaults_and_resolves_wildcards_and_ordered_llms() {
     assert_eq!(runtime.max_hops, 16);
     assert_eq!(runtime.interaction_ttl_s, 86_400);
     assert_eq!(runtime.max_body_bytes, 1_048_576);
-    assert_eq!(runtime.broker_db_path, Path::new("/var/lib/gllmh/broker.db"));
+    assert_eq!(runtime.broker_db_path, None);
 
     let user = &loaded.users["alice"];
     assert_eq!(user.user_data_store, Path::new("~/.gllmh"));

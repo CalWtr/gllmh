@@ -31,6 +31,8 @@ const DELIVERY_BACKOFF: Duration = Duration::from_millis(100);
 /// `gllmh serve --profile <name> [--dev]`.
 #[derive(Debug, Clone, clap::Args)]
 pub struct ServeArgs {
+    #[command(flatten)]
+    pub instance: crate::paths::InstanceArg,
     /// The runtime_profile to serve.
     #[arg(long)]
     pub profile: String,
@@ -39,9 +41,8 @@ pub struct ServeArgs {
     pub dev: bool,
     #[command(flatten)]
     pub config: ConfigDirArg,
-    /// Directory of the per-user broker sockets in dev mode.
-    #[arg(long, env = paths::ENV_RUN_DIR)]
-    pub run_dir: Option<PathBuf>,
+    #[command(flatten)]
+    pub run: paths::RunDirArg,
     /// EXTENSION: override the runtime profile's broker database path.
     #[arg(long)]
     pub db: Option<PathBuf>,
@@ -66,23 +67,24 @@ pub async fn serve(args: ServeArgs) -> anyhow::Result<()> {
 type Listeners = Vec<(String, std::os::unix::net::UnixListener)>;
 
 fn initialize(args: ServeArgs) -> anyhow::Result<(Broker, Listeners)> {
-    let profile = profile::validate(&args.config.config_dir, &args.profile, args.dev).map_err(|violations| {
+    let profile = profile::validate(&args.config.resolve(args.instance.instance.as_deref()), &args.profile, args.dev)
+        .map_err(|violations| {
         for violation in &violations {
             eprintln!("{violation}");
         }
         anyhow::anyhow!("profile validation failed ({} violation(s))", violations.len())
     })?;
     let listeners = if args.dev {
-        let run_dir = args
-            .run_dir
-            .or_else(|| std::env::var_os("XDG_RUNTIME_DIR").map(|dir| PathBuf::from(dir).join("gllmh/users")))
-            .unwrap_or_else(|| PathBuf::from(paths::DEFAULT_RUN_DIR));
+        let run_dir = args.run.resolve_dev(args.instance.instance.as_deref());
         dev_listeners(&run_dir, &profile)?
     } else {
         identity::inherited_listeners(&profile)?
     };
-    let db = args.db.as_ref().unwrap_or(&profile.runtime.broker_db_path);
-    let log = InteractionLog::open(db)?;
+    let db = args
+        .db
+        .or_else(|| profile.runtime.broker_db_path.clone())
+        .unwrap_or_else(|| paths::default_broker_db(args.instance.instance.as_deref()));
+    let log = InteractionLog::open(&db)?;
     log.requeue_all_delivered()?;
     log.expire(profile.runtime.interaction_ttl_s, types::now())?;
     let users = profile.users.keys().map(|name| (name.clone(), UserConnection::default())).collect();

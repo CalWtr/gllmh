@@ -10,12 +10,13 @@ use anyhow::{Context, ensure};
 use crate::paths;
 use crate::profile::LoadedRuntime;
 
-pub(super) fn prepare(loaded: &mut LoadedRuntime, bin: &Path, dev: bool) -> anyhow::Result<()> {
+pub(super) fn prepare(loaded: &mut LoadedRuntime, bin: &Path, dev: bool, instance: Option<&str>) -> anyhow::Result<()> {
+    let prefix = paths::unit_prefix(instance);
     executable(bin.to_str().context("--bin must be UTF-8")?)?;
     ensure!(single_line(&loaded.runtime.name), "runtime name cannot be represented in a unit description");
     let caller_home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"));
     for (name, user) in &mut loaded.users {
-        unit_name(name, &format!("gllmh-valet-{name}.service"))?;
+        unit_name(name, &format!("{prefix}-valet-{name}.service"))?;
         ensure!(
             !user.system_user.is_empty() && single_line(&user.system_user),
             "invalid system_user {:?} for unit generation",
@@ -42,7 +43,7 @@ pub(super) fn prepare(loaded: &mut LoadedRuntime, bin: &Path, dev: bool) -> anyh
         check_working_dir(user.cwd.as_deref().unwrap_or(&user.user_data_store))?;
         ensure!(user.user_data_store.to_str().is_some(), "user_data_store must be UTF-8");
         for (service_name, service) in &user.services {
-            unit_name(service_name, &paths::service_unit(name, service_name))?;
+            unit_name(service_name, &paths::service_unit(instance, name, service_name))?;
             executable(&service.command).with_context(|| format!("service {name}::{service_name}"))?;
             ensure!(service.args.iter().all(|arg| !arg.contains('\0')), "service {name}::{service_name}: NUL in args");
             if let Some(cwd) = &service.cwd {

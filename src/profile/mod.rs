@@ -14,6 +14,8 @@ use crate::paths::ConfigDirArg;
 /// `gllmh check --profile <name>`.
 #[derive(Debug, Clone, clap::Args)]
 pub struct CheckArgs {
+    #[command(flatten)]
+    pub instance: crate::paths::InstanceArg,
     /// The runtime_profile to validate.
     #[arg(long)]
     pub profile: String,
@@ -25,8 +27,10 @@ pub struct CheckArgs {
 }
 
 pub async fn check(args: CheckArgs) -> anyhow::Result<()> {
-    let result =
-        tokio::task::spawn_blocking(move || validate(&args.config.config_dir, &args.profile, args.dev)).await?;
+    let result = tokio::task::spawn_blocking(move || {
+        validate(&args.config.resolve(args.instance.instance.as_deref()), &args.profile, args.dev)
+    })
+    .await?;
     if let Err(violations) = result {
         for violation in &violations {
             eprintln!("{violation}");
